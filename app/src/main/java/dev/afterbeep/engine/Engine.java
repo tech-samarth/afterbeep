@@ -163,7 +163,7 @@ public final class Engine {
                     + " voiceMuted=" + call(audio, "isStreamMute", 0));
 
             state = "greeting";
-            File greeting = new File(dataDir, "greeting.wav");
+            File greeting = pickGreeting(cfg, number);
             if (greeting.exists()) playGreeting(greeting);
             else log("no greeting.wav -> skipping greeting");
             beep();
@@ -307,6 +307,23 @@ public final class Engine {
     static JSONObject readConfig() {
         try { return new JSONObject(new String(readAll(new File(dataDir, "config.json")), "UTF-8")); }
         catch (Throwable t) { return new JSONObject(); }
+    }
+
+    /**
+     * A contact can have their own greeting instead of the default one (set in the app's "Contacts"
+     * tab). cfg's "contactGreetings" is {digitsTail(number): "greetings/<digits>.wav"}, written by
+     * EngineController#syncConfig — same shape, same matching rule (last 10 digits) as ringThrough.
+     */
+    static File pickGreeting(JSONObject cfg, String number) {
+        JSONObject map = cfg.optJSONObject("contactGreetings");
+        if (map != null && number != null && !number.isEmpty()) {
+            String rel = map.optString(digitsTail(number), "");
+            if (!rel.isEmpty()) {
+                File f = new File(dataDir, rel);
+                if (f.exists()) return f;
+            }
+        }
+        return new File(dataDir, "greeting.wav");
     }
 
     static boolean isSkipped(JSONObject cfg, String number) {

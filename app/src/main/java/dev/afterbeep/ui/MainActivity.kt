@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Tune
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.afterbeep.ui.screens.ContactGreetingsScreen
 import dev.afterbeep.ui.screens.GreetingScreen
 import dev.afterbeep.ui.screens.InboxScreen
 import dev.afterbeep.ui.screens.SettingsScreen
@@ -87,7 +89,7 @@ class MainActivity : ComponentActivity() {
     companion object { const val EXTRA_OPEN_ID = "open_id"; const val EXTRA_START = "start_engine" }
 }
 
-enum class Tab(val label: String) { Inbox("Inbox"), Greeting("Greeting"), Settings("Settings") }
+enum class Tab(val label: String) { Inbox("Inbox"), Greeting("Greeting"), Contacts("Contacts"), Settings("Settings") }
 
 @Composable
 private fun Root(vm: MainViewModel, openId: String?, consumedOpen: () -> Unit) {
@@ -107,6 +109,7 @@ private fun Root(vm: MainViewModel, openId: String?, consumedOpen: () -> Unit) {
                 when (t) {
                     Tab.Inbox -> InboxScreen(vm, openId, consumedOpen) { tab = Tab.Settings }
                     Tab.Greeting -> GreetingScreen(vm)
+                    Tab.Contacts -> ContactGreetingsScreen(vm)
                     Tab.Settings -> SettingsScreen(vm)
                 }
             }
@@ -130,7 +133,10 @@ private fun NavBar(current: Tab, modifier: Modifier, onSelect: (Tab) -> Unit) {
     ) {
         Tab.entries.forEach { t ->
             val sel = t == current
-            val icon = when (t) { Tab.Inbox -> Icons.Rounded.Inbox; Tab.Greeting -> Icons.Rounded.GraphicEq; Tab.Settings -> Icons.Rounded.Tune }
+            val icon = when (t) {
+                Tab.Inbox -> Icons.Rounded.Inbox; Tab.Greeting -> Icons.Rounded.GraphicEq
+                Tab.Contacts -> Icons.Rounded.Contacts; Tab.Settings -> Icons.Rounded.Tune
+            }
             Row(
                 Modifier
                     .clip(RoundedCornerShape(50))

@@ -33,15 +33,15 @@ class GreetingManager(private val ctx: Context, private val target: () -> File) 
 
     @Volatile private var stopRequested = false
 
-    /** Records from the mic until [stop] or [maxMs]. Writes atomically on success. */
+    /** Records from the mic until [stop] or [maxMs]. Writes atomically to [target] (the default greeting unless overridden) on success. */
     @SuppressLint("MissingPermission")
-    suspend fun record(maxMs: Long = 30_000): Boolean = withContext(Dispatchers.IO) {
+    suspend fun record(maxMs: Long = 30_000, target: File = this.target()): Boolean = withContext(Dispatchers.IO) {
         val rate = 48_000
         val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate,
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, max(min * 4, 48_000))
         if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); return@withContext false }
-        val tmp = File(target().parentFile, "greeting.rec")
+        val tmp = File(target.parentFile, target.name + ".rec")
         stopRequested = false
         _recording.value = true
         val start = System.currentTimeMillis()
@@ -68,13 +68,13 @@ class GreetingManager(private val ctx: Context, private val target: () -> File) 
         }
         if (bytes < rate) { tmp.delete(); return@withContext false } // < 0.5 s
         Wav.fixHeader(tmp, rate)
-        tmp.renameTo(target())
+        tmp.renameTo(target)
     }
 
     fun stop() { stopRequested = true }
 
-    /** Synthesizes [text] with the system TTS voice into greeting.wav. */
-    suspend fun synthesize(text: String): Boolean = withContext(Dispatchers.Main) {
+    /** Synthesizes [text] with the system TTS voice into [target] (the default greeting unless overridden). */
+    suspend fun synthesize(text: String, target: File = this.target()): Boolean = withContext(Dispatchers.Main) {
         val ready = CompletableDeferred<Boolean>()
         lateinit var tts: TextToSpeech
         tts = TextToSpeech(ctx) { ready.complete(it == TextToSpeech.SUCCESS) }
@@ -82,7 +82,7 @@ class GreetingManager(private val ctx: Context, private val target: () -> File) 
             if (!withTimeout(10_000) { ready.await() }) return@withContext false
             tts.language = Locale.getDefault()
             tts.setSpeechRate(0.95f)
-            val out = File(target().parentFile, "greeting.tts")
+            val out = File(target.parentFile, target.name + ".tts")
             val done = CompletableDeferred<Boolean>()
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String?) {}
@@ -91,7 +91,7 @@ class GreetingManager(private val ctx: Context, private val target: () -> File) 
             })
             tts.synthesizeToFile(text, Bundle(), out, "greeting")
             val ok = withTimeout(30_000) { done.await() }
-            if (ok && out.length() > 1000) withContext(Dispatchers.IO) { out.renameTo(target()) } else false
+            if (ok && out.length() > 1000) withContext(Dispatchers.IO) { out.renameTo(target) } else false
         } catch (t: Throwable) {
             false
         } finally {

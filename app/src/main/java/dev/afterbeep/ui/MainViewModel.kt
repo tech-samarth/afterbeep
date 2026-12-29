@@ -6,10 +6,12 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.afterbeep.AfterbeepApp
+import dev.afterbeep.audio.AudioTranscoder
 import dev.afterbeep.audio.GreetingManager
 import dev.afterbeep.audio.Player
 import dev.afterbeep.audio.Wav
 import dev.afterbeep.data.AppSettings
+import dev.afterbeep.data.ContactGreeting
 import dev.afterbeep.data.Voicemail
 import dev.afterbeep.engine.AutoStartWorker
 import kotlinx.coroutines.delay
@@ -36,6 +38,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _greetingInfo = MutableStateFlow(GreetingInfo())
     val greetingInfo: StateFlow<GreetingInfo> = _greetingInfo.asStateFlow()
 
+    val contactGreetings: StateFlow<List<ContactGreeting>> = repo.contactGreetings.state
+    private val _contactGreetingInfo = MutableStateFlow<Map<String, GreetingInfo>>(emptyMap())
+    val contactGreetingInfo: StateFlow<Map<String, GreetingInfo>> = _contactGreetingInfo.asStateFlow()
+
     private val _waves = MutableStateFlow<Map<String, FloatArray>>(emptyMap())
     val waves: StateFlow<Map<String, FloatArray>> = _waves.asStateFlow()
 
@@ -58,6 +64,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         reloadGreeting()
+        repo.contactGreetings.state.value.forEach { reloadContactGreeting(it.digits) }
         AutoStartWorker.schedule(app)
     }
 
@@ -132,6 +139,66 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun invalidateGreetingWave() = repo.forgetWaveform(repo.greetingFile)
 
     fun playGreeting() = player.toggle("greeting", repo.greetingFile)
+
+    /** Lets the default greeting itself be a chosen audio file, same as a contact's. */
+    fun uploadGreeting(uri: Uri) {
+        player.release()
+        viewModelScope.launch {
+            _greetingInfo.value = _greetingInfo.value.copy(generating = true)
+            val ok = AudioTranscoder.transcode(app, uri, repo.greetingFile)
+            _toast.value = if (ok) "Greeting uploaded" else "Couldn't read that audio file"
+            invalidateGreetingWave(); reloadGreeting()
+        }
+    }
+
+    // ---- per-contact greetings
+
+    fun addContactGreeting(number: String, name: String?) {
+        repo.contactGreetings.upsert(number, name)
+        engine.syncConfig()
+    }
+
+    fun reloadContactGreeting(digits: String) {
+        viewModelScope.launch {
+            val f = repo.contactGreetings.file(digits)
+            _contactGreetingInfo.value = _contactGreetingInfo.value + (digits to
+                if (f.exists()) GreetingInfo(true, Wav.durationMs(f), repo.waveform(f, 64), f.lastModified()) else GreetingInfo())
+        }
+    }
+
+    fun recordContactGreeting(digits: String) {
+        player.release()
+        viewModelScope.launch {
+            val ok = greeting.record(target = repo.contactGreetings.file(digits))
+            _toast.value = if (ok) "Greeting saved" else "Too short — try again"
+            if (ok) engine.syncConfig()
+            repo.forgetWaveform(repo.contactGreetings.file(digits))
+            reloadContactGreeting(digits)
+        }
+    }
+
+    fun uploadContactGreeting(digits: String, uri: Uri) {
+        player.release()
+        viewModelScope.launch {
+            _contactGreetingInfo.value = _contactGreetingInfo.value +
+                (digits to (_contactGreetingInfo.value[digits] ?: GreetingInfo()).copy(generating = true))
+            val ok = AudioTranscoder.transcode(app, uri, repo.contactGreetings.file(digits))
+            _toast.value = if (ok) "Greeting uploaded" else "Couldn't read that audio file"
+            if (ok) engine.syncConfig()
+            repo.forgetWaveform(repo.contactGreetings.file(digits))
+            reloadContactGreeting(digits)
+        }
+    }
+
+    fun removeContactGreeting(digits: String) {
+        if (player.state.value.key == "contact:$digits") player.release()
+        repo.contactGreetings.remove(digits)
+        engine.syncConfig()
+        _contactGreetingInfo.value = _contactGreetingInfo.value - digits
+        _toast.value = "Removed"
+    }
+
+    fun playContactGreeting(digits: String) = player.toggle("contact:$digits", repo.contactGreetings.file(digits))
 
     override fun onCleared() { player.release() }
 }

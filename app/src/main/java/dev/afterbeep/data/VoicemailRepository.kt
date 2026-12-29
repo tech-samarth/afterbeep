@@ -39,6 +39,9 @@ class VoicemailRepository(private val ctx: Context) {
     val greetingFile: File get() = File(dataDir, "greeting.wav")
     val settings = SettingsStore(ctx)
 
+    /** Per-contact custom greetings — a selected contact's own greeting.wav instead of the default one. */
+    val contactGreetings = ContactGreetingStore(ctx, File(dataDir, "greetings"))
+
     private val statePrefs = ctx.getSharedPreferences("vm_state", Context.MODE_PRIVATE)
     private val nameCache = HashMap<String, String?>()
     private val waveCache = HashMap<String, FloatArray>()

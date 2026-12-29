@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.afterbeep.ui.MainViewModel
 import dev.afterbeep.ui.components.BeepButton
 import dev.afterbeep.ui.components.Card
+import dev.afterbeep.ui.components.GhostButton
 import dev.afterbeep.ui.components.PlayButton
 import dev.afterbeep.ui.components.SectionLabel
 import dev.afterbeep.ui.components.Waveform
@@ -67,6 +68,7 @@ fun GreetingScreen(vm: MainViewModel) {
     var text by rememberSaveable(settings.greetingText) { mutableStateOf(settings.greetingText) }
     val ctx = LocalContext.current
     val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) vm.recordGreeting() }
+    val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let { vm.uploadGreeting(it) } }
 
     Column(
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())
@@ -114,6 +116,8 @@ fun GreetingScreen(vm: MainViewModel) {
                     if (recording) "Recording · ${formatDuration(elapsed)} — tap to finish" else "Tap to record (up to 30 s)",
                     style = MaterialTheme.typography.labelLarge, color = if (recording) Ab.Coral else Ab.Muted,
                 )
+                Spacer(Modifier.height(14.dp))
+                GhostButton("Or upload an audio file", color = Ab.Muted) { pickAudio.launch("audio/*") }
             }
         }
 

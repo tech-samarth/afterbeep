@@ -137,6 +137,7 @@ class EngineController(private val app: AfterbeepApp) {
                 .put("silenceLocal", s.silenceLocal)
                 .put("lockDebugging", s.lockDebugging)
                 .put("ringThrough", JSONArray(if (s.starredRingThrough) repo.starredNumbers() else emptyList()))
+                .put("contactGreetings", repo.contactGreetings.configJson())
             val f = File(repo.dataDir, "config.json")
             val tmp = File(repo.dataDir, "config.json.tmp")
             tmp.writeText(o.toString(2)); tmp.renameTo(f)
